@@ -26,7 +26,7 @@ Context Control is a Claude Code mod that keeps your **context window** in view.
 
 - **Band above the prompt.** Fill bar, percentage, tokens / window, growth last turn and turns left until auto-compact. Click anywhere on it (or the ▲ arrow) for the breakdown, which opens in short stages from the strip: the window with the auto-compact marker, what fills it by category, last turn, average per turn. Click anywhere on the breakdown, or ▼, to close it. It never scrolls: when the band is short, it drops spacing and its lowest legend rows first.
 - **Compact with focus.** **Compact** opens a field for what the summary must keep, then runs the same compaction `/compact` does. While Claude is working it waits for the turn to end.
-- **Alerts.** The band turns amber, then red, as you approach auto-compact (70% and 85% of the threshold by default), and one toast fires when you cross the alert line.
+- **Alerts.** The band turns amber, then red, as you approach auto-compact (70% and 85% of the threshold, or 20 and 5 turns left, by default; whichever comes first), and one toast fires when you cross the alert line.
 - **Side pane** (the ↗ icon on the band, or `/context-control`): context over the session with compaction markers, what fills it, what is loaded on every turn (MCP servers, memory files, skill listing, agents) and compaction history.
 - **Pre-compact snapshot** (off by default): before any compaction, manual or auto, writes a Markdown handoff of recent prompts, files touched and open tasks.
 
@@ -82,6 +82,7 @@ In the pane's **Settings** tab; saved across sessions.
 | Open the pane when a session starts | Off |
 | Name the band's ↗ and ▲ icons on hover | On |
 | Warn at / Alert at | 70% / 85% of auto-compact |
+| Warn at / Alert at (turns left) | 20 / 5 turns or fewer; 0 turns that cut-off off |
 | Toast once when crossing Alert | On |
 | Average over (for turns left) | 5 turns |
 | Exact counts | Off |

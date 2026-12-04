@@ -8,6 +8,8 @@ export const DEFAULTS: ControlSettings = {
   openPaneOnStart: false,
   warnAt: 70,
   alertAt: 85,
+  warnTurns: 20,
+  alertTurns: 5,
   toastOnAlert: true,
   averageOver: 5,
   exactCounts: false,
@@ -97,10 +99,12 @@ export function fmtDelta(n: number | undefined): string {
 
 export const limitOf = (reading: Reading, breakdown: Breakdown | null) => breakdown?.threshold ?? reading.window
 
-export function levelOf(tokens: number, limit: number, s: ControlSettings): Level {
+/** The more urgent of how full the context is and how few turns are left; a turns cut-off of 0 is off. */
+export function levelOf(tokens: number, limit: number, s: ControlSettings, turns?: number): Level {
   const ratio = (tokens / limit) * 100
-  if (ratio >= s.alertAt) return 'alert'
-  if (ratio >= s.warnAt) return 'warn'
+  const within = (cutoff: number) => turns !== undefined && cutoff > 0 && turns <= cutoff
+  if (ratio >= s.alertAt || within(s.alertTurns)) return 'alert'
+  if (ratio >= s.warnAt || within(s.warnTurns)) return 'warn'
   return 'calm'
 }
 

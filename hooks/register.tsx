@@ -87,6 +87,7 @@ async function viewOf($: Engine): Promise<View | null> {
   const pct = tokens === undefined ? undefined : isEstimate ? Math.round((tokens / r.window) * 100) : (r.percent ?? Math.round((tokens / r.window) * 100))
   const measured = growth(points, s.averageOver)
   const avg = measured.avg ?? estimatedAvg(b, prompts)
+  const turns = tokens === undefined ? undefined : turnsLeft(tokens, limit, avg)
   return {
     r,
     tokens,
@@ -94,11 +95,11 @@ async function viewOf($: Engine): Promise<View | null> {
     pct,
     limit,
     limitPct: b?.threshold !== undefined ? (b.threshold / r.window) * 100 : undefined,
-    level: tokens === undefined ? 'calm' : levelOf(tokens, limit, s),
+    level: tokens === undefined ? 'calm' : levelOf(tokens, limit, s, turns),
     last: measured.last,
     avg,
     isAvgEstimate: measured.avg === undefined && avg !== undefined,
-    turns: tokens === undefined ? undefined : turnsLeft(tokens, limit, avg),
+    turns,
     b,
     s,
     from: now - readingAt < ANIMATE_MS ? shown : fill,
@@ -154,11 +155,11 @@ async function checkAlert($: Engine) {
   const tokens = r?.tokens
   if (r === null || tokens === undefined) return
   const limit = limitOf(r, b)
-  const level = levelOf(tokens, limit, s)
+  const turns = turnsLeft(tokens, limit, growth(points, s.averageOver).avg)
+  const level = levelOf(tokens, limit, s, turns)
   if (level === 'alert' && !(await read($, isAlerted))) {
     await update($, isAlerted, () => true)
     if (s.toastOnAlert) {
-      const turns = turnsLeft(tokens, limit, growth(points, s.averageOver).avg)
       const pct = r.percent ?? Math.round((tokens / r.window) * 100)
       $.ui.toast(`Context at ${pct}%${turns !== undefined ? ` — auto-compact in ~${turns} ${turns === 1 ? 'turn' : 'turns'}` : ''}`, { timeoutMs: 6000 })
     }
@@ -215,7 +216,14 @@ async function startWatching($: Engine) {
 async function saveSettings($: Engine, patch: Partial<ControlSettings>) {
   const next = await update($, settings, s => ({ ...s, ...patch }))
   await $.store.set('settings', next)
-  if (patch.exactCounts !== undefined || patch.warnAt !== undefined || patch.alertAt !== undefined) void refresh($)
+  if (
+    patch.exactCounts !== undefined ||
+    patch.warnAt !== undefined ||
+    patch.alertAt !== undefined ||
+    patch.warnTurns !== undefined ||
+    patch.alertTurns !== undefined
+  )
+    void refresh($)
 }
 
 /**
@@ -595,24 +603,28 @@ export const register: Register = on => {
     const a = approx(v.isEstimate)
     const turnsWord = v.turns === 1 ? 'turn' : 'turns'
 
-    const right =
-      !canToggle || isTiny
-        ? ''
-        : v.b?.threshold === undefined
-          ? v.b && !v.b.isAutoCompactEnabled
-            ? 'auto-compact off'
-            : ''
-          : v.turns !== undefined
-            ? isNarrow
-              ? `~${v.turns} ${turnsWord} left`
-              : `auto-compact in ~${v.turns} ${turnsWord}`
-            : isNarrow
-              ? ''
-              : `auto-compact at ${fmt(v.b.threshold)}`
+    const rightText = (short: boolean) =>
+      v.b?.threshold === undefined
+        ? v.b && !v.b.isAutoCompactEnabled
+          ? 'auto-compact off'
+          : ''
+        : v.turns !== undefined
+          ? short
+            ? `~${v.turns} ${turnsWord} left`
+            : `auto-compact in ~${v.turns} ${turnsWord}`
+          : short
+            ? ''
+            : `auto-compact at ${fmt(v.b.threshold)}`
+    const right = !canToggle || isTiny ? '' : rightText(isNarrow)
 
     let compactControl
     if (ph === 'compacting') compactControl = null
-    else if (e.props.isWorking) compactControl = <Text dimColor>Compact after this turn</Text>
+    else if (e.props.isWorking)
+      compactControl = (
+        <Box flexShrink={0}>
+          <Text dimColor>Compact after this turn</Text>
+        </Box>
+      )
     else if (isComposing) compactControl = null
     else
       compactControl = (
@@ -621,7 +633,7 @@ export const register: Register = on => {
 
     // An icon Button that names itself in a small dim line beside it while hovered.
     const icon = (key: string, glyph: string, name: string, onPress: () => unknown) => (
-      <Box key={`${key}-box`} flexDirection="row" alignItems="center" columnGap={1}>
+      <Box key={`${key}-box`} flexDirection="row" alignItems="center" columnGap={1} flexShrink={0}>
         {s.arrowTooltip ? (
           <Box display="none" hover={{ display: 'flex' }}>
             <Text size="footnote" dimColor>
@@ -637,31 +649,55 @@ export const register: Register = on => {
     const paneIcon = icon('open-pane', '↗', 'Open pane', () => openPane($, true))
     const chevron = icon('chevron', isOpen ? '▼' : '▲', toggleLabel, toggle)
 
+    // A hover reveal, which desktop draws as a tooltip card. A keyed Box holding one also takes the
+    // pointer above the click layer, so its Button highlights; without one, only the Button's edge did.
+    const tip = (text: string, side: 'left' | 'right') => (
+      <Box position="absolute" top={0} {...{ [side]: 0 }} width={text.length} justifyContent={side === 'right' ? 'flex-end' : 'flex-start'} display="none" hover={{ display: 'flex' }}>
+        <Text>{text}</Text>
+      </Box>
+    )
+    const ofCompact = v.b?.threshold !== undefined ? `  ·  ${Math.round((v.tokens! / v.limit) * 100)}% of auto-compact` : ''
+
     // A Box can't be pressed and a Button holds only text, so each text piece is its own toggle.
+    // Only the right-hand text may shrink: a Button squeezed below its label draws it over its neighbour.
     const strip = canToggle ? (
       <Box key="strip" flexDirection="row" alignItems="center" columnGap={2}>
-        <Box flexDirection="row" alignItems="center" columnGap={1}>
-          {windowSvg(els, v, { width: 72, height: 10, compacting: false })}
-          <Button key="toggle" plain onPress={toggle}>
-            <Text bold color={tone}>{`${a}${v.pct}%`}</Text>
-          </Button>
+        <Box flexDirection="row" alignItems="center" columnGap={2} flexShrink={0}>
+          <Box flexDirection="row" alignItems="center" columnGap={1}>
+            {windowSvg(els, v, { width: 72, height: 10, compacting: false })}
+            <Box key="pct-tip" position="relative">
+              <Button key="toggle" plain onPress={toggle}>
+                <Text bold color={tone}>{`${a}${v.pct}%`}</Text>
+              </Button>
+              {tip(`${a}${v.pct}% of the ${win} window${ofCompact}`, 'left')}
+            </Box>
+          </Box>
+          <Box key="tokens-tip" position="relative">
+            <Button key="toggle-tokens" plain onPress={toggle}>
+              <Text>{`${a}${fmt(v.tokens!)}${isNarrow ? '' : ` / ${win}`}`}</Text>
+            </Button>
+            {tip(`${a}${fmt(v.tokens!)} / ${win} tokens`, 'left')}
+          </Box>
+          {v.last !== undefined && !isTiny ? (
+            <Box key="last-tip" position="relative">
+              <Button key="toggle-last" plain onPress={toggle}>
+                <Text bold color={DELTA_COLOR}>{fmtDelta(v.last)}</Text>
+                {isNarrow ? null : <Text dimColor> last turn</Text>}
+              </Button>
+              {tip(`${fmtDelta(v.last)} last turn`, 'left')}
+            </Box>
+          ) : null}
         </Box>
-        <Button key="toggle-tokens" plain onPress={toggle}>
-          <Text>{`${a}${fmt(v.tokens!)}${isNarrow ? '' : ` / ${win}`}`}</Text>
-        </Button>
-        {v.last !== undefined && !isTiny ? (
-          <Button key="toggle-last" plain onPress={toggle}>
-            <Text bold color={DELTA_COLOR}>{fmtDelta(v.last)}</Text>
-            {isNarrow ? null : <Text dimColor> last turn</Text>}
-          </Button>
-        ) : null}
         <Box flexGrow={1} />
         {right ? (
-          <Button key="toggle-right" plain onPress={toggle}>
-            <Text color={v.level === 'calm' ? undefined : tone} dimColor={v.level === 'calm'}>
-              {right}
-            </Text>
-          </Button>
+          <Box key="right-tip" position="relative" flexShrink={1} minWidth={0}>
+            <Button key="toggle-right" plain onPress={toggle}>
+              <Text color={tone} wrap="truncate-end">
+                {right}
+              </Text>
+            </Button>
+            {tip(rightText(false), 'right')}
+          </Box>
         ) : null}
         {compactControl}
         {paneIcon}
@@ -808,11 +844,11 @@ export const register: Register = on => {
         <Box flexDirection="column">
           {details}
           <Box flexDirection="column" position="relative">
-            {strip}
             {/* The strip's right end stays bare so Compact and the arrow take their own clicks. */}
             <Box position="absolute" top={0} bottom={0} left={0} width={Math.max(1, e.props.bodyColumns - CLICK_CLEAR_RIGHT)}>
               {clickLayer('click-strip')}
             </Box>
+            {strip}
           </Box>
         </Box>
       )
@@ -856,7 +892,7 @@ export const register: Register = on => {
           {hint ? <Text dimColor>{hint}</Text> : null}
         </Box>
       )
-      const numberRow = (key: 'warnAt' | 'alertAt' | 'averageOver', label: string, suffix: string, min: number, max: number) =>
+      const numberRow = (key: 'warnAt' | 'alertAt' | 'warnTurns' | 'alertTurns' | 'averageOver', label: string, suffix: string, min: number, max: number) =>
         'Input' in els ? (
           // The Input draws its own label before the field; wrapping keeps the suffix off it in a narrow pane.
           <Box flexDirection="row" alignItems="center" columnGap={2} flexWrap="wrap">
@@ -901,6 +937,8 @@ export const register: Register = on => {
           {heading('Alerts')}
           {numberRow('warnAt', 'Warn at', '% of auto-compact', 1, 100)}
           {numberRow('alertAt', 'Alert at', '% of auto-compact', 1, 100)}
+          {numberRow('warnTurns', 'Warn at', 'turns left or fewer (0 = off)', 0, 999)}
+          {numberRow('alertTurns', 'Alert at', 'turns left or fewer (0 = off)', 0, 999)}
           {toggleRow('toastOnAlert', 'Toast once when crossing Alert', s.toastOnAlert)}
           {numberRow('averageOver', 'Average over', 'turns for turns left', 1, 50)}
           {heading('Breakdown accuracy')}

@@ -240,6 +240,25 @@ test('crossing the alert threshold toasts once', async ($, on) => {
   expect(toasts[0]).toMatch(/^Context at 85% — auto-compact in ~1 turn$/)
 })
 
+test('few turns left raise the alert while the window is still far from full', async ($, on) => {
+  const state = { tokens: 100_000 }
+  const { toasts } = engine(on, state)
+  await start($)
+  await measure($, 100_000)
+  await measure($, 400_000)
+  expect(toasts).toHaveLength(1)
+  expect(toasts[0]).toMatch(/^Context at 40% — auto-compact in ~2 turns$/)
+})
+
+test('a turns cut-off of 0 is off', async ($, on) => {
+  const state = { tokens: 100_000 }
+  const { toasts } = engine(on, state, { saved: { settings: { warnTurns: 0, alertTurns: 0 } } })
+  await start($)
+  await measure($, 100_000)
+  await measure($, 400_000)
+  expect(toasts).toHaveLength(0)
+})
+
 test('a snapshot is written before compaction when turned on', async ($, on) => {
   const state = { tokens: 300_000 }
   engine(on, state)
@@ -286,6 +305,8 @@ test('a narrow band drops words, then figures, and keeps Compact and the arrow',
   expect(await narrow.find({ text: /~86 turns left/ })).toBeDefined()
   expect(await narrow.find({ key: 'compact' })).toBeDefined()
   expect(await narrow.find({ key: 'chevron' })).toBeDefined()
+  // The shortened turns text carries its full wording, for the hover tooltip.
+  expect(await narrow.find({ text: /auto-compact in ~86 turns/ })).toBeDefined()
   await narrow.unmount()
 
   const tiny = await $.ui.mount({ plugin: 'context-control', surface: 'desktop', component: 'AbovePrompt', props: { ...BAND, bodyColumns: 50 } })

@@ -37,6 +37,8 @@ export type ControlSettings = {
   openPaneOnStart: boolean
   warnAt: number
   alertAt: number
+  warnTurns: number
+  alertTurns: number
   toastOnAlert: boolean
   averageOver: number
   exactCounts: boolean
