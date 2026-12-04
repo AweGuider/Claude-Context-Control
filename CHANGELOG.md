@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-04)
+
+- Warn and Alert also follow turns left: the band turns amber at 20 turns left or fewer and red at 5 or fewer, whichever comes first with the fill thresholds. Both are new Settings rows; 0 turns one off.
+- The turns text is no longer dimmed while calm.
+- Fixed: in a narrow split view the band's figures ran into each other and "Compact after this turn" broke onto two lines. Now only the turns text shortens, ending in "…".
+- Each figure in the strip shows a tooltip on hover with its full wording, and now highlights where you point instead of only at its edge.
+
 ## 0.2.2 (2026-10-21)
 
 - Clears the plugin directory's blocking check on the band's click area, which 0.2.1 did not: the mod no longer declares anything named `Client`. No change to the mod's behaviour.
