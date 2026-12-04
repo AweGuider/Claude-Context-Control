@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1 (2026-12-04)
+
+- Tooltips use the strip's colours: the percentage and turns left in the warn or alert colour, growth in its blue, and the secondary words dimmed.
+
 ## 0.3.0 (2026-12-04)
 
 - Warn and Alert also follow turns left: the band turns amber at 20 turns left or fewer and red at 5 or fewer, whichever comes first with the fill thresholds. Both are new Settings rows; 0 turns one off.
