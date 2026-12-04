@@ -651,12 +651,33 @@ export const register: Register = on => {
 
     // A hover reveal, which desktop draws as a tooltip card. A keyed Box holding one also takes the
     // pointer above the click layer, so its Button highlights; without one, only the Button's edge did.
-    const tip = (text: string, side: 'left' | 'right') => (
-      <Box position="absolute" top={0} {...{ [side]: 0 }} width={text.length} justifyContent={side === 'right' ? 'flex-end' : 'flex-start'} display="none" hover={{ display: 'flex' }}>
-        <Text>{text}</Text>
+    type Part = { text: string; color?: string; dim?: true; bold?: true }
+    const tip = (parts: Part[], side: 'left' | 'right') => (
+      <Box
+        position="absolute"
+        top={0}
+        {...{ [side]: 0 }}
+        width={parts.reduce((n, p) => n + p.text.length, 0)}
+        justifyContent={side === 'right' ? 'flex-end' : 'flex-start'}
+        display="none"
+        hover={{ display: 'flex' }}
+      >
+        <Text>
+          {parts.map((p, i) => (
+            <Text key={`part-${i}`} color={p.color} dimColor={p.dim} bold={p.bold}>
+              {p.text}
+            </Text>
+          ))}
+        </Text>
       </Box>
     )
-    const ofCompact = v.b?.threshold !== undefined ? `  ·  ${Math.round((v.tokens! / v.limit) * 100)}% of auto-compact` : ''
+    const pctTip: Part[] = [{ text: `${a}${v.pct}%`, color: tone, bold: true }, { text: ` of the ${win} window` }]
+    if (v.b?.threshold !== undefined)
+      pctTip.push({ text: '  ·  ', dim: true }, { text: `${Math.round((v.tokens! / v.limit) * 100)}% of auto-compact`, color: tone })
+    const rightTip: Part[] =
+      v.b?.threshold !== undefined && v.turns !== undefined
+        ? [{ text: 'auto-compact in ' }, { text: `~${v.turns} ${turnsWord}`, color: tone, bold: true }]
+        : [{ text: rightText(false), color: tone }]
 
     // A Box can't be pressed and a Button holds only text, so each text piece is its own toggle.
     // Only the right-hand text may shrink: a Button squeezed below its label draws it over its neighbour.
@@ -669,14 +690,14 @@ export const register: Register = on => {
               <Button key="toggle" plain onPress={toggle}>
                 <Text bold color={tone}>{`${a}${v.pct}%`}</Text>
               </Button>
-              {tip(`${a}${v.pct}% of the ${win} window${ofCompact}`, 'left')}
+              {tip(pctTip, 'left')}
             </Box>
           </Box>
           <Box key="tokens-tip" position="relative">
             <Button key="toggle-tokens" plain onPress={toggle}>
               <Text>{`${a}${fmt(v.tokens!)}${isNarrow ? '' : ` / ${win}`}`}</Text>
             </Button>
-            {tip(`${a}${fmt(v.tokens!)} / ${win} tokens`, 'left')}
+            {tip([{ text: `${a}${fmt(v.tokens!)}` }, { text: ` / ${win} tokens`, dim: true }], 'left')}
           </Box>
           {v.last !== undefined && !isTiny ? (
             <Box key="last-tip" position="relative">
@@ -684,7 +705,7 @@ export const register: Register = on => {
                 <Text bold color={DELTA_COLOR}>{fmtDelta(v.last)}</Text>
                 {isNarrow ? null : <Text dimColor> last turn</Text>}
               </Button>
-              {tip(`${fmtDelta(v.last)} last turn`, 'left')}
+              {tip([{ text: fmtDelta(v.last), color: DELTA_COLOR, bold: true }, { text: ' last turn', dim: true }], 'left')}
             </Box>
           ) : null}
         </Box>
@@ -696,7 +717,7 @@ export const register: Register = on => {
                 {right}
               </Text>
             </Button>
-            {tip(rightText(false), 'right')}
+            {tip(rightTip, 'right')}
           </Box>
         ) : null}
         {compactControl}
